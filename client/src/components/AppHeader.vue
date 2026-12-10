@@ -1,13 +1,22 @@
 <script setup>
 import { ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useCartStore } from '@/stores/cart';
 import { useAuthStore } from '@/stores/auth';
+import { useToastStore } from '@/stores/toast';
 
 const cart = useCartStore();
 const auth = useAuthStore();
+const toast = useToastStore();
 const route = useRoute();
+const router = useRouter();
 const menuOpen = ref(false);
+
+async function logout() {
+  await auth.logout();
+  toast.info('Logged out. Watch your back.');
+  router.push('/');
+}
 
 // Close the mobile menu whenever the page changes.
 watch(() => route.fullPath, () => { menuOpen.value = false; });
@@ -35,13 +44,20 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
         <RouterLink to="/dragons">Dragons</RouterLink>
         <RouterLink to="/goods">Contraband</RouterLink>
         <RouterLink to="/orders">My orders</RouterLink>
-        <RouterLink :to="auth.isDealer ? '/dealer' : '/dealer/login'">
-          {{ auth.isDealer ? 'Dealer den' : 'Dealers' }}
-        </RouterLink>
+        <RouterLink v-if="auth.isSmuggler" to="/dealer">Smuggler den</RouterLink>
         <RouterLink to="/cart" class="cart-link">
           <span aria-hidden="true">🛒</span> Cart
           <span v-if="cart.count" class="cart-count" :aria-label="`${cart.count} items`">{{ cart.count }}</span>
         </RouterLink>
+        <div v-if="auth.isLoggedIn" class="account">
+          <span class="who" :title="auth.user.displayName">
+            <span aria-hidden="true">{{ auth.isSmuggler ? '🏴‍☠️' : '🧔' }}</span>
+            {{ auth.user.username }}
+            <span class="role">{{ auth.user.role }}</span>
+          </span>
+          <button class="logout" @click="logout">Log out</button>
+        </div>
+        <RouterLink v-else to="/login" class="login-link">Log in</RouterLink>
       </nav>
     </div>
   </header>
@@ -112,6 +128,42 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
   justify-content: center;
 }
 
+.account {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.role {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ember);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0 6px;
+}
+.logout {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font: 600 0.95rem var(--font-body);
+  padding: 8px 10px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.logout:hover { color: var(--text); background: var(--bg-raised); }
+.nav a.login-link { color: var(--ember-strong); }
+
 .menu-toggle {
   display: none;
   flex-direction: column;
@@ -132,7 +184,7 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
   border-radius: 2px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1000px) {
   .menu-toggle { display: flex; }
   .logo-text { font-size: 1.3rem; }
   .nav {
@@ -150,5 +202,12 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
   }
   .nav.open { display: flex; }
   .nav a { padding: 12px; }
+  .account {
+    margin: 8px 0 0;
+    padding: 12px 0 0 12px;
+    border-left: none;
+    border-top: 1px solid var(--line);
+    justify-content: space-between;
+  }
 }
 </style>

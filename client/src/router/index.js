@@ -13,13 +13,15 @@ const routes = [
   { path: '/cart', name: 'cart', component: () => import('@/views/CartView.vue'), meta: { title: 'Cart' } },
   { path: '/checkout', name: 'checkout', component: () => import('@/views/CheckoutView.vue'), meta: { title: 'Checkout' } },
   { path: '/orders', name: 'orders', component: () => import('@/views/OrdersView.vue'), meta: { title: 'My orders' } },
-  { path: '/dealer/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { title: 'Dealer login' } },
+  { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { title: 'Log in', guestOnly: true } },
+  { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { title: 'Sign up', guestOnly: true } },
   {
     path: '/dealer',
     name: 'dealer',
     component: () => import('@/views/DealerView.vue'),
-    meta: { title: 'Dealer den', requiresDealer: true },
+    meta: { title: 'Smuggler den', requiresSmuggler: true },
   },
+  { path: '/dealer/login', redirect: { name: 'login', query: { redirect: '/dealer' } } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: 'Lost at sea' } },
 ];
 
@@ -31,12 +33,18 @@ const router = createRouter({
   },
 });
 
-// Navigation guard: the dealer den needs a valid login.
+// Navigation guard: restore the session once, protect the smuggler den,
+// and keep logged-in users away from the login / sign-up pages.
 router.beforeEach(async (to) => {
-  if (!to.meta.requiresDealer) return true;
   const auth = useAuthStore();
-  if (await auth.verify()) return true;
-  return { name: 'login', query: { redirect: to.fullPath } };
+  if (!auth.checked) await auth.verify();
+
+  if (to.meta.requiresSmuggler) {
+    if (!auth.isLoggedIn) return { name: 'login', query: { redirect: to.fullPath } };
+    if (!auth.isSmuggler) return { name: 'home' };
+  }
+  if (to.meta.guestOnly && auth.isLoggedIn) return { name: auth.isSmuggler ? 'dealer' : 'orders' };
+  return true;
 });
 
 router.afterEach((to) => {

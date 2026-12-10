@@ -1,21 +1,31 @@
-// Auth store: is the dealer (admin) logged in?
+// Auth store: the logged-in account (customer or smuggler), if any.
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { api, getToken, setToken } from '@/api/client';
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(getToken());
-  const dealer = ref(null);
+  const user = ref(null); // { id, username, displayName, role }
   const checked = ref(false);
 
-  const isDealer = computed(() => Boolean(token.value));
+  const isLoggedIn = computed(() => Boolean(token.value && user.value));
+  const isSmuggler = computed(() => user.value?.role === 'smuggler');
+  const isCustomer = computed(() => user.value?.role === 'customer');
 
-  async function login(password) {
-    const data = await api.post('/auth/login', { password });
+  function startSession(data) {
     token.value = data.token;
-    dealer.value = data.dealer;
+    user.value = data.user;
     checked.value = true;
     setToken(data.token);
+  }
+
+  async function login(username, password) {
+    startSession(await api.post('/auth/login', { username, password }));
+  }
+
+  /** @param {{username, displayName, password, role, guildCode}} form */
+  async function register(form) {
+    startSession(await api.post('/auth/register', form));
   }
 
   async function logout() {
@@ -25,25 +35,30 @@ export const useAuthStore = defineStore('auth', () => {
       /* already logged out on the server */
     }
     token.value = null;
-    dealer.value = null;
+    user.value = null;
     setToken(null);
   }
 
-  // Called by the router guard: confirms a saved token is still valid on the server.
+  // Restores the session after a page reload: asks the server who owns the saved token.
   async function verify() {
-    if (!token.value) return false;
-    if (checked.value) return true;
+    if (!token.value) {
+      checked.value = true;
+      return false;
+    }
+    if (checked.value && user.value) return true;
     try {
       const data = await api.get('/auth/me');
-      dealer.value = data.dealer;
-      checked.value = true;
+      user.value = data.user;
       return true;
     } catch {
       token.value = null;
+      user.value = null;
       setToken(null);
       return false;
+    } finally {
+      checked.value = true;
     }
   }
 
-  return { token, dealer, isDealer, login, logout, verify };
+  return { token, user, checked, isLoggedIn, isSmuggler, isCustomer, login, register, logout, verify };
 });
