@@ -22,11 +22,22 @@ Hiccup's inventions…). Built for the **Advanced Web Programming** final projec
 | **Product pages** `/dragons/:id`, `/goods/:id` | Picture, description, stats or legality, stock, add to cart with quantity |
 | **Cart** `/cart` | Dragons and goods together; change quantities, remove, total — saved in the browser |
 | **Checkout** `/checkout` | Delivery, **currency picker with live conversion**, **Smuggler's Guild card** form with a live card preview, "remember my details" |
-| **My orders** `/orders` | Orders placed from this browser, amount paid in the chosen currency, delivery status |
-| **Dealer den** `/dealer` | Password-protected admin: add / edit / delete dragons and goods, change order status |
+| **My orders** `/orders` | Logged in: every order of the account, on any device. Guest: orders placed from this browser. Amount paid in the chosen currency, delivery status |
+| **Log in / Sign up** `/login`, `/register` | Customer or smuggler accounts; demo accounts one click away |
+| **Smuggler den** `/dealer` | Smugglers only: add / edit / delete dragons and goods, see every order (with the customer's account or "guest") and change its status |
 | **404** | Any unknown URL |
 
-Dealer password for the demo: **`toothless`** (change it with the `DEALER_PASSWORD` environment variable).
+### Accounts and roles
+
+| Role | Can do | Demo account |
+|------|--------|--------------|
+| Guest | Browse, buy; orders are remembered by the browser | — |
+| 🧔 Customer | Buy; orders are saved in the account and visible on any device | `snotlout` / `hookfang123` (has 2 orders) |
+| 🏴‍☠️ Smuggler | Everything a customer can do + the smuggler den (catalog and all orders) | `alvin` / `outcast123` |
+
+Anyone can sign up as a customer. Signing up as a smuggler needs the secret **guild code**
+(`toothless` in the demo; change it with the `GUILD_CODE` environment variable).
+Passwords are hashed with scrypt (Node's `crypto`), never stored in plain text.
 
 ### Currencies
 
@@ -68,7 +79,7 @@ Other scripts:
 |---------|--------|
 | `npm run build` | Builds the Vue app into `client/dist` |
 | `npm start` | Runs the API, which also serves the built app on http://localhost:3001 |
-| `npm run reset-data` | Restores the original 16 dragons and 15 goods, and deletes all orders |
+| `npm run reset-data` | Restores the 16 dragons, 15 goods, the 2 demo accounts and the 3 demo orders |
 
 ## Architecture
 
@@ -93,7 +104,7 @@ In development, Vite forwards every `/api` request to the Node server (see `clie
 ```
 client/                 Vue.js front-end
   src/api/client.js       fetch wrapper (JSON, errors, auth token)
-  src/router/index.js     routes + navigation guard for the dealer den
+  src/router/index.js     routes + navigation guard (smuggler-only den, guest-only login pages)
   src/stores/             Pinia stores (cart, checkout, auth, dragons, items, orders, toast)
   src/components/         ProductCard, GuildCard, DragonForm, ItemForm, QuantityStepper, ...
   src/views/              one component per page
@@ -104,8 +115,10 @@ server/                 Node.js back-end
   src/lib/catalogRouter.js  shared CRUD routes for dragons and goods
   src/lib/currencies.js   currencies and conversion
   src/lib/db.js           JSON-file storage with safe, queued writes
+  src/lib/passwords.js    password hashing (scrypt)
+  src/middleware/auth.js  sessions, requireLogin / requireSmuggler
   src/lib/validate.js     input validation (products, orders, card)
-  data/                   dragons.json, items.json, orders.json (+ seed/ for reset)
+  data/                   dragons.json, items.json, users.json, orders.json (+ seed/ for reset)
 docs/                   design notes
 ```
 
@@ -113,10 +126,10 @@ docs/                   design notes
 
 - **cart** — dragons and goods, count, total; persisted in `localStorage`; caps quantities to the stock.
 - **checkout** — currencies from the API, selected currency, conversion, saved customer details.
-- **auth** — dealer token, login / logout, token check used by the router guard.
+- **auth** — logged-in user and role, sign up / log in / log out, session restore used by the router guard.
 - **dragons / items** — two catalog stores built by the same factory (`stores/catalog.js`):
   list, filters sent to the API, create / update / delete.
-- **orders** — places orders, remembers this browser's order ids, dealer order list.
+- **orders** — places orders, loads the account's orders (or the guest's remembered ids), smuggler order list.
 - **toast** — notifications shown by any page.
 
 ### REST API
@@ -126,21 +139,24 @@ docs/                   design notes
 | GET | `/api/dragons?search=&class=&sort=&inStock=` | — | List / filter / sort dragons |
 | GET | `/api/dragons/meta` | — | Classes, danger levels, sort options |
 | GET | `/api/dragons/:id` | — | One dragon |
-| POST | `/api/dragons` | dealer | Create a dragon |
-| PUT | `/api/dragons/:id` | dealer | Update a dragon |
-| DELETE | `/api/dragons/:id` | dealer | Delete a dragon |
+| POST | `/api/dragons` | smuggler | Create a dragon |
+| PUT | `/api/dragons/:id` | smuggler | Update a dragon |
+| DELETE | `/api/dragons/:id` | smuggler | Delete a dragon |
 | GET / POST / PUT / DELETE | `/api/items…` | same as dragons | Contraband goods (`?category=` instead of `?class=`) |
 | GET | `/api/currencies` | — | Accepted currencies and their rates |
-| POST | `/api/orders` | — | Place an order: checks stock and the card, computes the total and converts it |
-| GET | `/api/orders?ids=a,b` | — | Orders by id (customer view) |
-| GET | `/api/orders` | dealer | All orders |
-| PATCH | `/api/orders/:id` | dealer | Change order status |
-| POST | `/api/auth/login` | — | `{ password }` → `{ token }` |
-| POST | `/api/auth/logout` | dealer | End the session |
-| GET | `/api/auth/me` | dealer | Check the session |
+| POST | `/api/orders` | optional | Place an order (linked to the account when logged in): checks stock and the card, computes and converts the total |
+| GET | `/api/orders?mine=true` | logged in | The account's orders |
+| GET | `/api/orders?ids=a,b` | — | Guest orders remembered by the browser |
+| GET | `/api/orders` | smuggler | All orders |
+| PATCH | `/api/orders/:id` | smuggler | Change order status |
+| POST | `/api/auth/register` | — | `{ username, displayName, password, role, guildCode? }` → `{ token, user }` |
+| POST | `/api/auth/login` | — | `{ username, password }` → `{ token, user }` |
+| POST | `/api/auth/logout` | logged in | End the session |
+| GET | `/api/auth/me` | logged in | Who is logged in |
 
+The token is sent as `Authorization: Bearer <token>`.
 Errors are JSON: `{ "error": "message", "details": { "field": "problem" } }` with the right HTTP status
-(400 invalid input, 401 not logged in, 404 not found, 409 not enough stock).
+(400 invalid input, 401 not logged in, 403 wrong role, 404 not found, 409 not enough stock or username taken).
 
 ## Team
 
