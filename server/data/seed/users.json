@@ -1,0 +1,18 @@
+[
+  {
+    "id": "usr-alvin",
+    "username": "alvin",
+    "displayName": "Alvin the Treacherous",
+    "role": "smuggler",
+    "passwordHash": "09bf03c35af0f8e16e35ac132f4ec10f:fbb7f6f29e733a71671a7842368df1dcf046da1b495a2800907222bde76cff7c",
+    "createdAt": "2026-12-01T20:00:00.000Z"
+  },
+  {
+    "id": "usr-snotlout",
+    "username": "snotlout",
+    "displayName": "Snotlout Jorgenson",
+    "role": "customer",
+    "passwordHash": "a18973e0069b0a7654217ce14c820195:cd8dfe0d66e39f8aa364530cbc78de7d92092b355a6403b573531ebe1377d348",
+    "createdAt": "2026-12-02T18:30:00.000Z"
+  }
+]
