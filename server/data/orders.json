@@ -1,0 +1,57 @@
+[
+  {
+    "id": "ord-demo-001",
+    "userId": "usr-snotlout",
+    "username": "snotlout",
+    "customerName": "Snotlout Jorgenson",
+    "island": "Berk",
+    "note": "Land behind my house, not my dad's.",
+    "items": [
+      { "kind": "dragon", "productId": "monstrous-nightmare", "name": "Blazehorn", "subtitle": "Monstrous Nightmare", "unitPrice": 5600, "quantity": 1 },
+      { "kind": "item", "productId": "dragon-nip", "name": "Dragon Nip", "subtitle": "Herbs & Bait", "unitPrice": 120, "quantity": 3 }
+    ],
+    "total": 5960,
+    "currency": "fish",
+    "rate": 25,
+    "totalInCurrency": 239,
+    "card": { "holder": "Snotlout Jorgenson", "last4": "4242", "expiry": "08/29" },
+    "status": "Delivered",
+    "createdAt": "2026-12-05T21:14:00.000Z"
+  },
+  {
+    "id": "ord-demo-002",
+    "userId": "usr-snotlout",
+    "username": "snotlout",
+    "customerName": "Snotlout Jorgenson",
+    "island": "Dragon's Edge",
+    "note": "",
+    "items": [
+      { "kind": "item", "productId": "gronckle-iron-sword", "name": "Gronckle Iron Sword", "subtitle": "Weapons", "unitPrice": 2400, "quantity": 1 }
+    ],
+    "total": 2400,
+    "currency": "iron",
+    "rate": 150,
+    "totalInCurrency": 16,
+    "card": { "holder": "Snotlout Jorgenson", "last4": "4242", "expiry": "08/29" },
+    "status": "Shipped by night",
+    "createdAt": "2026-12-09T23:40:00.000Z"
+  },
+  {
+    "id": "ord-demo-003",
+    "userId": null,
+    "username": null,
+    "customerName": "Definitely-Not-Dagur",
+    "island": "Berserker Island",
+    "note": "Pay no attention to the berserkers.",
+    "items": [
+      { "kind": "item", "productId": "bolas", "name": "Hunter's Bolas", "subtitle": "Weapons", "unitPrice": 350, "quantity": 4 }
+    ],
+    "total": 1400,
+    "currency": "gold",
+    "rate": 1,
+    "totalInCurrency": 1400,
+    "card": { "holder": "Dagur", "last4": "6666", "expiry": "01/28" },
+    "status": "Smuggling in progress",
+    "createdAt": "2026-12-10T19:02:00.000Z"
+  }
+]
