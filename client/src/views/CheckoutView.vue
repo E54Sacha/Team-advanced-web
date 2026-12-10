@@ -5,6 +5,7 @@ import { useCartStore } from '@/stores/cart';
 import { useOrdersStore } from '@/stores/orders';
 import { useCheckoutStore } from '@/stores/checkout';
 import { useToastStore } from '@/stores/toast';
+import { useAuthStore } from '@/stores/auth';
 import { formatGold, formatAmount } from '@/utils/format';
 import EmptyState from '@/components/EmptyState.vue';
 import GuildCard from '@/components/GuildCard.vue';
@@ -13,6 +14,7 @@ const cart = useCartStore();
 const orders = useOrdersStore();
 const checkout = useCheckoutStore();
 const toast = useToastStore();
+const auth = useAuthStore();
 const router = useRouter();
 
 const islands = ['Berk', 'Outcast Island', 'Berserker Island', 'Dragon\'s Edge', 'Itchy Armpit', 'Breakneck Bog', 'Other (secret)'];
@@ -36,6 +38,7 @@ onMounted(() => {
     if (saved.value.currency) checkout.currencyCode = saved.value.currency;
     useSavedCard.value = Boolean(saved.value.card?.last4);
   }
+  if (!form.customerName && auth.isLoggedIn) form.customerName = auth.user.displayName;
 });
 
 // What the card preview shows.
@@ -156,6 +159,15 @@ function forget() {
             <h2 class="h3"><span class="num">1</span> Delivery</h2>
             <button v-if="saved" type="button" class="link-btn" @click="forget">Forget my saved details</button>
           </div>
+          <p v-if="auth.isLoggedIn" class="account-note">
+            🧔 Ordering as <strong>@{{ auth.user.username }}</strong> — this order will appear in your account.
+          </p>
+          <p v-else class="account-note muted">
+            Ordering as a guest.
+            <RouterLink :to="{ name: 'login', query: { redirect: '/checkout' } }">Log in</RouterLink> or
+            <RouterLink :to="{ name: 'register', query: { redirect: '/checkout' } }">sign up</RouterLink>
+            to keep your orders in an account.
+          </p>
           <p v-if="saved" class="saved-note">✔ Filled in with your saved details.</p>
 
           <div class="cols">
@@ -370,6 +382,12 @@ function forget() {
 }
 .link-btn:hover { text-decoration: underline; }
 .saved-note { color: var(--success); font-weight: 600; }
+.account-note {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  border: 1px solid var(--line);
+}
 .cols {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

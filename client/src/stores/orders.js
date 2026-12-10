@@ -3,6 +3,7 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { api } from '@/api/client';
 import { useCartStore } from './cart';
+import { useAuthStore } from './auth';
 
 const STORAGE_KEY = 'dbm.myOrders';
 
@@ -36,17 +37,23 @@ export const useOrdersStore = defineStore('orders', () => {
       ...form,
       items: cart.lines.map((l) => ({ kind: l.kind, id: l.productId, quantity: l.quantity })),
     });
-    myIds.value = [order.id, ...myIds.value];
-    saveIds(myIds.value);
+    // Guest orders are remembered by this browser; account orders are found through the account.
+    if (!order.userId) {
+      myIds.value = [order.id, ...myIds.value];
+      saveIds(myIds.value);
+    }
     cart.clear();
     return order;
   }
 
+  // Logged in: the account's orders (any device). Guest: the orders this browser remembers.
   async function fetchMine() {
+    const auth = useAuthStore();
     loading.value = true;
     error.value = '';
     try {
-      mine.value = myIds.value.length ? await api.get(`/orders?ids=${myIds.value.join(',')}`) : [];
+      if (auth.isLoggedIn) mine.value = await api.get('/orders?mine=true');
+      else mine.value = myIds.value.length ? await api.get(`/orders?ids=${myIds.value.join(',')}`) : [];
     } catch (err) {
       error.value = err.message;
     } finally {
@@ -54,7 +61,7 @@ export const useOrdersStore = defineStore('orders', () => {
     }
   }
 
-  // Dealer only.
+  // Smugglers only.
   async function fetchAll() {
     loading.value = true;
     error.value = '';

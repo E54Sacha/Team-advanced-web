@@ -35,9 +35,9 @@ const store = computed(() => (isDragonTab.value ? dragons : items));
 const kind = computed(() => (isDragonTab.value ? 'dragon' : 'item'));
 const currencyOf = (order) => checkout.currencies.find((c) => c.code === order.currency);
 
-// If the server restarted, our token is gone: send the dealer back to the login page.
+// If the server restarted, our token is gone: send the smuggler back to the login page.
 async function handleError(err) {
-  if (err.status === 401) {
+  if (err.status === 401 || err.status === 403) {
     await auth.logout();
     toast.error('Session expired, please log in again.');
     router.push({ name: 'login', query: { redirect: '/dealer' } });
@@ -57,6 +57,8 @@ onMounted(async () => {
   orders.fetchAll();
   checkout.fetchCurrencies();
 });
+
+const ordersToHandle = computed(() => orders.all.filter((o) => o.status === 'Smuggling in progress').length);
 
 function switchTab(name) {
   tab.value = name;
@@ -108,21 +110,16 @@ async function changeStatus(order, status) {
   }
 }
 
-async function logout() {
-  await auth.logout();
-  toast.info('You left the den.');
-  router.push('/');
-}
 </script>
 
 <template>
   <div class="container page">
     <header class="page-header head">
       <div>
-        <h1>The dealer's den</h1>
-        <p>Logged in as <strong>{{ auth.dealer || 'dealer' }}</strong>. Manage the cages, the hideout and the deliveries.</p>
+        <h1>The smuggler's den</h1>
+        <p>Ahoy, <strong>{{ auth.user?.displayName }}</strong>. Manage the cages, the hideout and the deliveries.</p>
       </div>
-      <button class="btn btn-ghost" @click="logout">Log out</button>
+      <p v-if="ordersToHandle" class="todo">⛵ {{ ordersToHandle }} order{{ ordersToHandle === 1 ? '' : 's' }} waiting to ship</p>
     </header>
 
     <div class="tabs" role="tablist">
@@ -215,6 +212,8 @@ async function logout() {
           <div class="order-head">
             <div>
               <strong>{{ o.customerName }}</strong> → {{ o.island }}
+              <span v-if="o.username" class="account-tag">🧔 @{{ o.username }}</span>
+              <span v-else class="account-tag guest">guest</span>
               <div class="muted small">
                 {{ formatDate(o.createdAt) }}
                 <span v-if="o.card"> · card •••• {{ o.card.last4 }} ({{ o.card.holder }})</span>
@@ -278,6 +277,7 @@ async function logout() {
 .h3 { font-size: 1.45rem; }
 
 .table-wrap {
+  position: relative; /* keeps the screen-reader-only header inside the scroll area */
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -323,4 +323,22 @@ async function logout() {
 .items { margin: 10px 0; }
 .note { font-style: italic; color: var(--text-dim); }
 .status-select .input { min-width: 220px; }
+.todo {
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  color: var(--gold);
+  font-weight: 700;
+}
+.account-tag {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 122, 47, 0.12);
+  color: var(--ember-strong);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.account-tag.guest { background: var(--bg-raised); color: var(--text-faint); }
 </style>

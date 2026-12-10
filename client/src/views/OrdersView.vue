@@ -3,6 +3,7 @@ import { onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { useOrdersStore } from '@/stores/orders';
 import { useCheckoutStore } from '@/stores/checkout';
+import { useAuthStore } from '@/stores/auth';
 import { formatGold, formatAmount, formatDate, productPath } from '@/utils/format';
 import LoadingSpinner from '@/components/LoadingSpinner.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -10,6 +11,7 @@ import OrderStatus from '@/components/OrderStatus.vue';
 
 const orders = useOrdersStore();
 const checkout = useCheckoutStore();
+const auth = useAuthStore();
 const route = useRoute();
 
 const currencyOf = (order) => checkout.currencies.find((c) => c.code === order.currency);
@@ -24,8 +26,18 @@ onMounted(() => {
   <div class="container page">
     <header class="page-header">
       <h1>My orders</h1>
-      <p>Orders placed from this browser. Keep this page secret.</p>
+      <p v-if="auth.isLoggedIn">Every order of <strong>@{{ auth.user.username }}</strong>, on any device.</p>
+      <p v-else>Orders placed from this browser as a guest. Keep this page secret.</p>
     </header>
+
+    <div v-if="!auth.isLoggedIn" class="guest-banner panel">
+      <span aria-hidden="true">🧔</span>
+      <span>
+        <RouterLink :to="{ name: 'login', query: { redirect: '/orders' } }">Log in</RouterLink> or
+        <RouterLink :to="{ name: 'register', query: { redirect: '/orders' } }">create an account</RouterLink>
+        to find your orders on any device. Try the demo customer <code>snotlout</code> / <code>hookfang123</code>.
+      </span>
+    </div>
 
     <LoadingSpinner v-if="orders.loading" text="Reading the smuggler's ledger…" />
     <EmptyState v-else-if="orders.error" icon="⛈️" title="Ledger unavailable">{{ orders.error }}</EmptyState>
@@ -78,6 +90,15 @@ onMounted(() => {
 
 <style scoped>
 .orders { display: flex; flex-direction: column; gap: 18px; }
+.guest-banner {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 20px;
+  padding: 14px 18px;
+  border-color: var(--ember-dark);
+}
+.guest-banner code { color: var(--ember-strong); }
 .order.fresh { border-color: var(--success); box-shadow: 0 0 0 1px var(--success); }
 .fresh-label { color: var(--success); font-weight: 700; margin: 0 0 4px; }
 .order-head {
