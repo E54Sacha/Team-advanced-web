@@ -1,6 +1,6 @@
 <script setup>
 import { useCartStore } from '@/stores/cart';
-import { formatGold } from '@/utils/format';
+import { formatGold, productPath } from '@/utils/format';
 import DragonImage from '@/components/DragonImage.vue';
 import QuantityStepper from '@/components/QuantityStepper.vue';
 import EmptyState from '@/components/EmptyState.vue';
@@ -15,28 +15,35 @@ const cart = useCartStore();
     </header>
 
     <EmptyState v-if="cart.isEmpty" icon="🛒" title="Your cart is empty">
-      No dragon yet. The cages are full, though.
+      No dragon or contraband yet. The cages and crates are full, though.
       <template #actions>
         <RouterLink to="/dragons" class="btn btn-primary">Browse dragons</RouterLink>
+        <RouterLink to="/goods" class="btn btn-ghost">Browse contraband</RouterLink>
       </template>
     </EmptyState>
 
     <div v-else class="layout">
       <ul class="lines">
-        <li v-for="line in cart.lines" :key="line.dragonId" class="line panel">
-          <DragonImage :src="line.imageUrl" :alt="line.species" :emoji="line.emoji" size="sm" />
+        <li v-for="line in cart.lines" :key="`${line.kind}:${line.productId}`" class="line panel">
+          <DragonImage :src="line.imageUrl" :alt="line.name" :emoji="line.emoji" size="sm" />
           <div class="line-info">
-            <RouterLink :to="`/dragons/${line.dragonId}`" class="line-name">{{ line.name }}</RouterLink>
-            <span class="muted">{{ line.species }} · {{ formatGold(line.price) }} each</span>
+            <RouterLink :to="productPath(line.kind, line.productId)" class="line-name">{{ line.name }}</RouterLink>
+            <span class="muted">
+              {{ line.kind === 'dragon' ? '🐉' : '📦' }} {{ line.subtitle }} · {{ formatGold(line.price) }} each
+            </span>
           </div>
           <QuantityStepper
             :model-value="line.quantity"
             :max="Math.min(20, line.stock)"
             :label="`Quantity of ${line.name}`"
-            @update:model-value="cart.setQuantity(line.dragonId, $event)"
+            @update:model-value="cart.setQuantity(line.kind, line.productId, $event)"
           />
           <span class="price line-total">{{ formatGold(line.price * line.quantity) }}</span>
-          <button class="btn btn-danger btn-sm" :aria-label="`Remove ${line.name}`" @click="cart.remove(line.dragonId)">
+          <button
+            class="btn btn-danger btn-sm"
+            :aria-label="`Remove ${line.name}`"
+            @click="cart.remove(line.kind, line.productId)"
+          >
             Remove
           </button>
         </li>
@@ -44,9 +51,10 @@ const cart = useCartStore();
 
       <aside class="summary panel">
         <h2 class="h3">Summary</h2>
-        <div class="row"><span>Dragons</span><span>{{ cart.count }}</span></div>
+        <div class="row"><span>Products</span><span>{{ cart.count }}</span></div>
         <div class="row"><span>Night delivery</span><span>Free*</span></div>
         <div class="row total"><span>Total</span><span class="price">{{ formatGold(cart.total) }}</span></div>
+        <p class="faint small currency-hint">You can pay in fish, yak furs, Gronckle iron or dragon scales at checkout.</p>
         <RouterLink to="/checkout" class="btn btn-primary btn-block">Proceed to checkout</RouterLink>
         <button class="btn btn-ghost btn-block clear" @click="cart.clear()">Empty cart</button>
         <p class="faint small">*If the Dragon Riders catch the ship, delivery is cancelled.</p>
@@ -92,9 +100,10 @@ const cart = useCartStore();
   padding: 8px 0;
   border-bottom: 1px dashed var(--line);
 }
-.row.total { border-bottom: none; align-items: center; margin-bottom: 14px; font-weight: 700; }
+.row.total { border-bottom: none; align-items: center; font-weight: 700; }
 .clear { margin-top: 10px; }
 .small { font-size: 0.85rem; margin: 12px 0 0; }
+.currency-hint { margin: 0 0 14px; }
 
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; }

@@ -32,7 +32,8 @@ watch(() => route.fullPath, () => { menuOpen.value = false; });
       </button>
 
       <nav id="main-nav" class="nav" :class="{ open: menuOpen }" aria-label="Main">
-        <RouterLink to="/dragons">Catalog</RouterLink>
+        <RouterLink to="/dragons">Dragons</RouterLink>
+        <RouterLink to="/goods">Contraband</RouterLink>
         <RouterLink to="/orders">My orders</RouterLink>
         <RouterLink :to="auth.isDealer ? '/dealer' : '/dealer/login'">
           {{ auth.isDealer ? 'Dealer den' : 'Dealers' }}

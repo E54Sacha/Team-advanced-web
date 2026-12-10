@@ -2,6 +2,11 @@ export function formatGold(amount) {
   return `${Number(amount || 0).toLocaleString('en-US')} gold`;
 }
 
+/** "3,960 barrels of fish" — amount already converted. */
+export function formatAmount(amount, currency) {
+  return `${Number(amount || 0).toLocaleString('en-US')} ${currency?.unit || 'gold'}`;
+}
+
 export function formatDate(iso) {
   return new Date(iso).toLocaleString('en-GB', {
     day: 'numeric',
@@ -12,8 +17,5 @@ export function formatDate(iso) {
   });
 }
 
-export const PAYMENT_LABELS = {
-  gold: '💰 Gold coins',
-  fish: '🐟 Barrels of fish',
-  barter: '⚔️ Barter (weapons, furs…)',
-};
+// Link to a product page from its kind.
+export const productPath = (kind, id) => `/${kind === 'item' ? 'goods' : 'dragons'}/${id}`;

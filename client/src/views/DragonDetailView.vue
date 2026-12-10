@@ -21,8 +21,8 @@ const loading = ref(true);
 const error = ref('');
 const quantity = ref(1);
 
-const inCart = computed(() => (dragon.value ? cart.quantityOf(dragon.value.id) : 0));
-const available = computed(() => (dragon.value ? Math.max(0, dragon.value.stock - inCart.value) : 0));
+const inCart = computed(() => (dragon.value ? cart.quantityOf('dragon', dragon.value.id) : 0));
+const available = computed(() => (dragon.value ? Math.max(0, Math.min(20, dragon.value.stock) - inCart.value) : 0));
 
 async function load() {
   loading.value = true;
@@ -41,7 +41,7 @@ async function load() {
 watch(() => props.id, load, { immediate: true });
 
 function addToCart() {
-  cart.add(dragon.value, quantity.value);
+  cart.add(dragon.value, 'dragon', quantity.value);
   toast.success(`${quantity.value} × ${dragon.value.name} added to your cart`);
   quantity.value = 1;
 }

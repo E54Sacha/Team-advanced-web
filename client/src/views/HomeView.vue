@@ -1,10 +1,19 @@
 <script setup>
 import { computed, onMounted } from 'vue';
 import { useDragonsStore } from '@/stores/dragons';
-import DragonCard from '@/components/DragonCard.vue';
+import { useItemsStore } from '@/stores/items';
+import ProductCard from '@/components/ProductCard.vue';
 import LoadingSpinner from '@/components/LoadingSpinner.vue';
 
 const dragons = useDragonsStore();
+const items = useItemsStore();
+
+// "Contraband of the week": the 4 priciest goods still in stock.
+const featuredGoods = computed(() =>
+  [...items.list]
+    .filter((i) => i.stock > 0)
+    .sort((a, b) => b.price - a.price)
+    .slice(0, 4));
 
 // "Rare catch" section: the most dangerous dragons still in stock.
 const featured = computed(() =>
@@ -25,7 +34,10 @@ const classes = [
 ];
 
 // Always reload so stock numbers are fresh after an order.
-onMounted(() => dragons.fetchAll());
+onMounted(() => {
+  dragons.fetchAll();
+  items.fetchAll();
+});
 </script>
 
 <template>
@@ -53,7 +65,20 @@ onMounted(() => dragons.fetchAll());
       <LoadingSpinner v-if="dragons.loading && !featured.length" />
       <p v-else-if="dragons.error" class="muted">{{ dragons.error }}</p>
       <div v-else class="grid">
-        <DragonCard v-for="d in featured" :key="d.id" :dragon="d" />
+        <ProductCard v-for="d in featured" :key="d.id" :product="d" kind="dragon" />
+      </div>
+    </section>
+
+    <section class="container section">
+      <div class="section-head">
+        <h2>Contraband of the week</h2>
+        <RouterLink to="/goods">All contraband →</RouterLink>
+      </div>
+      <p class="muted">Gronckle iron, dragon root and a few of Hiccup's inventions that "fell off a ship".</p>
+      <LoadingSpinner v-if="items.loading && !featuredGoods.length" text="Opening the crates…" />
+      <p v-else-if="items.error" class="muted">{{ items.error }}</p>
+      <div v-else class="grid">
+        <ProductCard v-for="i in featuredGoods" :key="i.id" :product="i" kind="item" />
       </div>
     </section>
 
@@ -84,7 +109,7 @@ onMounted(() => dragons.fetchAll());
         <div class="step panel">
           <span class="step-num">2</span>
           <h3>Pay discreetly</h3>
-          <p class="muted">Gold, barrels of fish or barter. No names needed — a fake one is fine.</p>
+          <p class="muted">Gold, fish, yak furs, Gronckle iron or dragon scales, with a Smuggler's Guild card. No real names needed.</p>
         </div>
         <div class="step panel">
           <span class="step-num">3</span>

@@ -1,24 +1,59 @@
 <script setup>
-// Catalog: the filters live in the URL (?search=&class=&sort=&inStock=)
+// Catalog of dragons (/dragons) or contraband goods (/goods).
+// The filters live in the URL (?search=&class=|category=&sort=&inStock=)
 // so a filtered list can be bookmarked, shared, and the Back button works.
-import { ref, watch, onMounted } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useDragonsStore } from '@/stores/dragons';
-import DragonCard from '@/components/DragonCard.vue';
+import { useItemsStore } from '@/stores/items';
+import ProductCard from '@/components/ProductCard.vue';
 import LoadingSpinner from '@/components/LoadingSpinner.vue';
 import EmptyState from '@/components/EmptyState.vue';
+
+const props = defineProps({
+  kind: { type: String, required: true }, // 'dragon' | 'item'
+});
 
 const route = useRoute();
 const router = useRouter();
 const dragons = useDragonsStore();
+const items = useItemsStore();
+
+const isDragon = computed(() => props.kind === 'dragon');
+const store = computed(() => (isDragon.value ? dragons : items));
+// Dragons are filtered by class, goods by category.
+const filterParam = computed(() => (isDragon.value ? 'class' : 'category'));
+const filterOptions = computed(() => (isDragon.value ? store.value.meta.classes : store.value.meta.categories) || []);
+
+const text = computed(() => (isDragon.value
+  ? {
+    title: 'The cages',
+    intro: 'Every dragon currently held in our secret pens. Stock is limited — the Dragon Riders keep freeing them.',
+    placeholder: 'Night Fury, Berk, acid…',
+    filterLabel: 'Class',
+    allLabel: 'All classes',
+    noun: 'dragon',
+  }
+  : {
+    title: 'Contraband goods',
+    intro: 'Gronckle iron, dragon root and a few of Hiccup\'s inventions that "fell off a ship". Everything a smuggler needs.',
+    placeholder: 'Gronckle iron, sword, Dragon Eye…',
+    filterLabel: 'Category',
+    allLabel: 'All categories',
+    noun: 'item',
+  }));
+
+const sortLabels = computed(() => {
+  const labels = {
+    'price-asc': 'Price: low to high',
+    'price-desc': 'Price: high to low',
+    name: 'Name (A–Z)',
+  };
+  if (isDragon.value) labels.danger = 'Most dangerous';
+  return labels;
+});
 
 const search = ref(route.query.search || '');
-const sortLabels = {
-  'price-asc': 'Price: low to high',
-  'price-desc': 'Price: high to low',
-  name: 'Name (A–Z)',
-  danger: 'Most dangerous',
-};
 
 function setQuery(patch) {
   const query = { ...route.query, ...patch };
@@ -32,21 +67,28 @@ function setQuery(patch) {
 let timer;
 watch(search, (value) => {
   clearTimeout(timer);
-  timer = setTimeout(() => setQuery({ search: value.trim() }), 300);
+  timer = setTimeout(() => {
+    if ((route.query.search || '') !== value.trim()) setQuery({ search: value.trim() });
+  }, 300);
 });
 
-// Whenever the URL query changes, reload the list from the server.
+// Reload from the server whenever the tab (kind) or the URL query changes.
 watch(
-  () => route.query,
-  (q) => {
-    if (route.name !== 'catalog') return;
+  () => [props.kind, route.query],
+  () => {
+    if (route.name !== 'catalog' && route.name !== 'goods') return;
+    const q = route.query;
     search.value = q.search || '';
-    dragons.fetchAll({ search: q.search, class: q.class, sort: q.sort, inStock: q.inStock });
+    store.value.fetchMeta().catch(() => {});
+    store.value.fetchAll({
+      search: q.search,
+      [filterParam.value]: q[filterParam.value],
+      sort: q.sort,
+      inStock: q.inStock,
+    });
   },
   { immediate: true },
 );
-
-onMounted(() => dragons.fetchMeta().catch(() => {}));
 
 function resetFilters() {
   search.value = '';
@@ -56,26 +98,31 @@ function resetFilters() {
 
 <template>
   <div class="container page">
+    <nav class="tabs" aria-label="Catalog">
+      <RouterLink to="/dragons" :class="{ active: isDragon }">🐉 Dragons</RouterLink>
+      <RouterLink to="/goods" :class="{ active: !isDragon }">📦 Contraband goods</RouterLink>
+    </nav>
+
     <header class="page-header">
-      <h1>The cages</h1>
-      <p>Every dragon currently held in our secret pens. Stock is limited — the Dragon Riders keep freeing them.</p>
+      <h1>{{ text.title }}</h1>
+      <p>{{ text.intro }}</p>
     </header>
 
     <form class="filters panel" role="search" @submit.prevent>
       <div class="field grow">
         <label for="search">Search</label>
-        <input id="search" v-model="search" class="input" type="search" placeholder="Night Fury, Berk, acid…" />
+        <input id="search" v-model="search" class="input" type="search" :placeholder="text.placeholder" />
       </div>
       <div class="field">
-        <label for="class">Class</label>
+        <label for="filter">{{ text.filterLabel }}</label>
         <select
-          id="class"
+          id="filter"
           class="input"
-          :value="route.query.class || 'all'"
-          @change="setQuery({ class: $event.target.value })"
+          :value="route.query[filterParam] || 'all'"
+          @change="setQuery({ [filterParam]: $event.target.value })"
         >
-          <option value="all">All classes</option>
-          <option v-for="c in dragons.meta.classes" :key="c" :value="c">{{ c }}</option>
+          <option value="all">{{ text.allLabel }}</option>
+          <option v-for="option in filterOptions" :key="option" :value="option">{{ option }}</option>
         </select>
       </div>
       <div class="field">
@@ -95,27 +142,45 @@ function resetFilters() {
       </label>
     </form>
 
-    <p v-if="!dragons.loading && !dragons.error" class="count muted">
-      {{ dragons.list.length }} dragon{{ dragons.list.length === 1 ? '' : 's' }} found
+    <p v-if="!store.loading && !store.error" class="count muted">
+      {{ store.list.length }} {{ text.noun }}{{ store.list.length === 1 ? '' : 's' }} found
     </p>
 
-    <LoadingSpinner v-if="dragons.loading" />
-    <EmptyState v-else-if="dragons.error" icon="⛈️" title="The market is closed">
-      {{ dragons.error }}
+    <LoadingSpinner v-if="store.loading" />
+    <EmptyState v-else-if="store.error" icon="⛈️" title="The market is closed">
+      {{ store.error }}
     </EmptyState>
-    <EmptyState v-else-if="!dragons.list.length" icon="🕳️" title="No dragon matches">
-      Try another search or class.
+    <EmptyState v-else-if="!store.list.length" icon="🕳️" :title="`No ${text.noun} matches`">
+      Try another search or filter.
       <template #actions>
         <button class="btn btn-ghost" @click="resetFilters">Reset filters</button>
       </template>
     </EmptyState>
     <div v-else class="grid">
-      <DragonCard v-for="d in dragons.list" :key="d.id" :dragon="d" />
+      <ProductCard v-for="p in store.list" :key="p.id" :product="p" :kind="kind" />
     </div>
   </div>
 </template>
 
 <style scoped>
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.tabs a {
+  padding: 10px 18px;
+  border-bottom: 3px solid transparent;
+  color: var(--text-dim);
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.tabs a:hover { color: var(--text); }
+.tabs a.active { color: var(--ember-strong); border-bottom-color: var(--ember); }
+
 .filters {
   display: flex;
   flex-wrap: wrap;
