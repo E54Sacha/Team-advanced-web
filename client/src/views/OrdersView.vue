@@ -2,15 +2,22 @@
 import { onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { useOrdersStore } from '@/stores/orders';
-import { formatGold, formatDate, PAYMENT_LABELS } from '@/utils/format';
+import { useCheckoutStore } from '@/stores/checkout';
+import { formatGold, formatAmount, formatDate, productPath } from '@/utils/format';
 import LoadingSpinner from '@/components/LoadingSpinner.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import OrderStatus from '@/components/OrderStatus.vue';
 
 const orders = useOrdersStore();
+const checkout = useCheckoutStore();
 const route = useRoute();
 
-onMounted(() => orders.fetchMine());
+const currencyOf = (order) => checkout.currencies.find((c) => c.code === order.currency);
+
+onMounted(() => {
+  orders.fetchMine();
+  checkout.fetchCurrencies();
+});
 </script>
 
 <template>
@@ -40,21 +47,29 @@ onMounted(() => orders.fetchMine());
           <div>
             <p v-if="route.query.new === order.id" class="fresh-label">✔ Order received</p>
             <h2 class="h3">Order {{ order.id.split('-').slice(1).join('-').toUpperCase() }}</h2>
-            <p class="muted">{{ formatDate(order.createdAt) }} · to {{ order.island }} · {{ PAYMENT_LABELS[order.payment] }}</p>
+            <p class="muted">
+              {{ formatDate(order.createdAt) }} · to {{ order.island }}
+              <span v-if="order.card"> · Guild card •••• {{ order.card.last4 }}</span>
+            </p>
           </div>
           <OrderStatus :status="order.status" />
         </header>
         <ul class="items">
-          <li v-for="item in order.items" :key="item.dragonId">
-            <RouterLink :to="`/dragons/${item.dragonId}`">{{ item.quantity }} × {{ item.name }}</RouterLink>
-            <span class="muted">({{ item.species }})</span>
+          <li v-for="item in order.items" :key="`${item.kind}:${item.productId}`">
+            <RouterLink :to="productPath(item.kind, item.productId)">{{ item.quantity }} × {{ item.name }}</RouterLink>
+            <span class="muted">({{ item.subtitle }})</span>
             <span class="item-price">{{ formatGold(item.unitPrice * item.quantity) }}</span>
           </li>
         </ul>
         <p v-if="order.note" class="note">“{{ order.note }}”</p>
         <footer class="order-total">
-          <span>Total</span>
-          <span class="price">{{ formatGold(order.total) }}</span>
+          <span>Total paid</span>
+          <span class="paid">
+            <span class="price">
+              {{ currencyOf(order)?.icon }} {{ formatAmount(order.totalInCurrency ?? order.total, currencyOf(order)) }}
+            </span>
+            <small v-if="order.currency && order.currency !== 'gold'" class="faint">= {{ formatGold(order.total) }}</small>
+          </span>
         </footer>
       </article>
     </div>
@@ -88,6 +103,9 @@ onMounted(() => orders.fetchMine());
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   font-weight: 700;
 }
+.paid { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.paid .price { white-space: normal; }
 </style>

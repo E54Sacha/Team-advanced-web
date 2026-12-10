@@ -34,7 +34,7 @@ export const useOrdersStore = defineStore('orders', () => {
     const cart = useCartStore();
     const order = await api.post('/orders', {
       ...form,
-      items: cart.lines.map((l) => ({ dragonId: l.dragonId, quantity: l.quantity })),
+      items: cart.lines.map((l) => ({ kind: l.kind, id: l.productId, quantity: l.quantity })),
     });
     myIds.value = [order.id, ...myIds.value];
     saveIds(myIds.value);
