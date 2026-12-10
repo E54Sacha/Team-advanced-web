@@ -1,28 +1,39 @@
 <script setup>
-// Dealer den (admin): manage the dragons (CRUD) and update order statuses.
-import { ref, onMounted } from 'vue';
+// Dealer den (admin): manage dragons and contraband (CRUD) and update order statuses.
+import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useDragonsStore } from '@/stores/dragons';
+import { useItemsStore } from '@/stores/items';
 import { useOrdersStore } from '@/stores/orders';
+import { useCheckoutStore } from '@/stores/checkout';
 import { useToastStore } from '@/stores/toast';
-import { formatGold, formatDate, PAYMENT_LABELS } from '@/utils/format';
+import { formatGold, formatAmount, formatDate, productPath } from '@/utils/format';
 import DragonForm from '@/components/DragonForm.vue';
+import ItemForm from '@/components/ItemForm.vue';
 import DragonImage from '@/components/DragonImage.vue';
 import LoadingSpinner from '@/components/LoadingSpinner.vue';
 import OrderStatus from '@/components/OrderStatus.vue';
 
 const auth = useAuthStore();
 const dragons = useDragonsStore();
+const items = useItemsStore();
 const orders = useOrdersStore();
+const checkout = useCheckoutStore();
 const toast = useToastStore();
 const router = useRouter();
 
-const tab = ref('dragons');
-const editing = ref(undefined); // undefined = closed, null = new dragon, object = edit
+const tab = ref('dragons'); // 'dragons' | 'goods' | 'orders'
+const editing = ref(undefined); // undefined = closed, null = new record, object = edit
 const formErrors = ref({});
 const saving = ref(false);
 const STATUSES = ['Smuggling in progress', 'Shipped by night', 'Delivered', 'Seized by Berk'];
+
+// The product tab currently shown: same table and actions for dragons and goods.
+const isDragonTab = computed(() => tab.value === 'dragons');
+const store = computed(() => (isDragonTab.value ? dragons : items));
+const kind = computed(() => (isDragonTab.value ? 'dragon' : 'item'));
+const currencyOf = (order) => checkout.currencies.find((c) => c.code === order.currency);
 
 // If the server restarted, our token is gone: send the dealer back to the login page.
 async function handleError(err) {
@@ -37,17 +48,24 @@ async function handleError(err) {
 
 onMounted(async () => {
   try {
-    await dragons.fetchMeta();
+    await Promise.all([dragons.fetchMeta(), items.fetchMeta()]);
   } catch (err) {
     toast.error(err.message);
   }
   dragons.fetchAll({ sort: 'name' });
+  items.fetchAll({ sort: 'name' });
   orders.fetchAll();
+  checkout.fetchCurrencies();
 });
 
-function openForm(dragon = null) {
+function switchTab(name) {
+  tab.value = name;
+  editing.value = undefined;
+}
+
+function openForm(record = null) {
   formErrors.value = {};
-  editing.value = dragon;
+  editing.value = record;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -56,11 +74,11 @@ async function save(payload) {
   formErrors.value = {};
   try {
     if (editing.value) {
-      await dragons.save(editing.value.id, payload);
+      await store.value.save(editing.value.id, payload);
       toast.success(`${payload.name} updated`);
     } else {
-      await dragons.create(payload);
-      toast.success(`${payload.name} added to the cages`);
+      await store.value.create(payload);
+      toast.success(`${payload.name} added to the ${isDragonTab.value ? 'cages' : 'hideout'}`);
     }
     editing.value = undefined;
   } catch (err) {
@@ -71,11 +89,11 @@ async function save(payload) {
   }
 }
 
-async function remove(dragon) {
-  if (!window.confirm(`Release ${dragon.name} (${dragon.species}) from the catalog?`)) return;
+async function remove(record) {
+  if (!window.confirm(`Remove ${record.name} from the catalog?`)) return;
   try {
-    await dragons.remove(dragon.id);
-    toast.info(`${dragon.name} was released into the wild`);
+    await store.value.remove(record.id);
+    toast.info(`${record.name} was removed`);
   } catch (err) {
     await handleError(err);
   }
@@ -102,66 +120,84 @@ async function logout() {
     <header class="page-header head">
       <div>
         <h1>The dealer's den</h1>
-        <p>Logged in as <strong>{{ auth.dealer || 'dealer' }}</strong>. Manage the cages and the deliveries.</p>
+        <p>Logged in as <strong>{{ auth.dealer || 'dealer' }}</strong>. Manage the cages, the hideout and the deliveries.</p>
       </div>
       <button class="btn btn-ghost" @click="logout">Log out</button>
     </header>
 
     <div class="tabs" role="tablist">
-      <button role="tab" :aria-selected="tab === 'dragons'" :class="{ active: tab === 'dragons' }" @click="tab = 'dragons'">
+      <button role="tab" :aria-selected="tab === 'dragons'" :class="{ active: tab === 'dragons' }" @click="switchTab('dragons')">
         🐉 Dragons ({{ dragons.list.length }})
       </button>
-      <button role="tab" :aria-selected="tab === 'orders'" :class="{ active: tab === 'orders' }" @click="tab = 'orders'">
+      <button role="tab" :aria-selected="tab === 'goods'" :class="{ active: tab === 'goods' }" @click="switchTab('goods')">
+        📦 Contraband ({{ items.list.length }})
+      </button>
+      <button role="tab" :aria-selected="tab === 'orders'" :class="{ active: tab === 'orders' }" @click="switchTab('orders')">
         📜 Orders ({{ orders.all.length }})
       </button>
     </div>
 
-    <!-- DRAGONS TAB -->
-    <section v-if="tab === 'dragons'">
+    <!-- DRAGONS & GOODS TABS -->
+    <section v-if="tab !== 'orders'">
       <div v-if="editing !== undefined" class="panel form-panel">
-        <h2 class="h3">{{ editing ? `Edit ${editing.name}` : 'New dragon' }}</h2>
+        <h2 class="h3">{{ editing ? `Edit ${editing.name}` : isDragonTab ? 'New dragon' : 'New contraband item' }}</h2>
         <DragonForm
+          v-if="isDragonTab"
           :dragon="editing"
-          :classes="dragons.meta.classes"
-          :danger-levels="dragons.meta.dangerLevels"
+          :classes="dragons.meta.classes || []"
+          :danger-levels="dragons.meta.dangerLevels || []"
+          :errors="formErrors"
+          :saving="saving"
+          @submit="save"
+          @cancel="editing = undefined"
+        />
+        <ItemForm
+          v-else
+          :item="editing"
+          :categories="items.meta.categories || []"
           :errors="formErrors"
           :saving="saving"
           @submit="save"
           @cancel="editing = undefined"
         />
       </div>
-      <button v-else class="btn btn-primary add" @click="openForm()">+ Add a dragon</button>
+      <button v-else class="btn btn-primary add" @click="openForm()">
+        + Add {{ isDragonTab ? 'a dragon' : 'an item' }}
+      </button>
 
-      <LoadingSpinner v-if="dragons.loading" />
-      <p v-else-if="dragons.error" class="muted">{{ dragons.error }}</p>
+      <LoadingSpinner v-if="store.loading" />
+      <p v-else-if="store.error" class="muted">{{ store.error }}</p>
       <div v-else class="table-wrap">
         <table class="table">
           <thead>
             <tr>
-              <th scope="col">Dragon</th>
-              <th scope="col">Class</th>
+              <th scope="col">{{ isDragonTab ? 'Dragon' : 'Item' }}</th>
+              <th scope="col">{{ isDragonTab ? 'Class' : 'Category' }}</th>
               <th scope="col">Price</th>
               <th scope="col">Stock</th>
               <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="d in dragons.list" :key="d.id">
+            <tr v-for="p in store.list" :key="p.id">
               <td>
-                <div class="dragon-cell">
-                  <DragonImage :src="d.imageUrl" :alt="d.species" :emoji="d.emoji" size="sm" />
+                <div class="product-cell">
+                  <DragonImage :src="p.imageUrl" :alt="p.name" :emoji="p.emoji" size="sm" />
                   <div>
-                    <RouterLink :to="`/dragons/${d.id}`" class="name">{{ d.name }}</RouterLink>
-                    <div class="muted">{{ d.species }}</div>
+                    <RouterLink :to="productPath(kind, p.id)" class="name">{{ p.name }}</RouterLink>
+                    <div class="muted">{{ isDragonTab ? p.species : p.legality }}</div>
                   </div>
                 </div>
               </td>
-              <td><span class="badge" :class="`class-${d.dragonClass}`">{{ d.dragonClass }}</span></td>
-              <td class="nowrap">{{ formatGold(d.price) }}</td>
-              <td :class="{ out: d.stock === 0 }">{{ d.stock }}</td>
+              <td>
+                <span v-if="isDragonTab" class="badge" :class="`class-${p.dragonClass}`">{{ p.dragonClass }}</span>
+                <span v-else class="badge category">{{ p.category }}</span>
+              </td>
+              <td class="nowrap">{{ formatGold(p.price) }}</td>
+              <td :class="{ out: p.stock === 0 }">{{ p.stock }}</td>
               <td class="row-actions">
-                <button class="btn btn-ghost btn-sm" @click="openForm(d)">Edit</button>
-                <button class="btn btn-danger btn-sm" @click="remove(d)">Delete</button>
+                <button class="btn btn-ghost btn-sm" @click="openForm(p)">Edit</button>
+                <button class="btn btn-danger btn-sm" @click="remove(p)">Delete</button>
               </td>
             </tr>
           </tbody>
@@ -179,18 +215,24 @@ async function logout() {
           <div class="order-head">
             <div>
               <strong>{{ o.customerName }}</strong> → {{ o.island }}
-              <div class="muted small">{{ formatDate(o.createdAt) }} · {{ PAYMENT_LABELS[o.payment] }}</div>
+              <div class="muted small">
+                {{ formatDate(o.createdAt) }}
+                <span v-if="o.card"> · card •••• {{ o.card.last4 }} ({{ o.card.holder }})</span>
+              </div>
             </div>
             <OrderStatus :status="o.status" />
           </div>
           <p class="items">
-            <span v-for="(i, idx) in o.items" :key="i.dragonId">
+            <span v-for="(i, idx) in o.items" :key="`${i.kind}:${i.productId}`">
               {{ i.quantity }} × {{ i.name }}<span v-if="idx < o.items.length - 1">, </span>
             </span>
           </p>
           <p v-if="o.note" class="note">“{{ o.note }}”</p>
           <div class="order-foot">
-            <span class="price">{{ formatGold(o.total) }}</span>
+            <span>
+              <span class="price">{{ currencyOf(o)?.icon }} {{ formatAmount(o.totalInCurrency ?? o.total, currencyOf(o)) }}</span>
+              <span v-if="o.currency && o.currency !== 'gold'" class="faint small"> = {{ formatGold(o.total) }}</span>
+            </span>
             <label class="status-select">
               <span class="sr-only">Status</span>
               <select class="input" :value="o.status" @change="changeStatus(o, $event.target.value)">
@@ -217,6 +259,7 @@ async function logout() {
   gap: 4px;
   margin-bottom: 20px;
   border-bottom: 1px solid var(--line);
+  overflow-x: auto;
 }
 .tabs button {
   min-height: 44px;
@@ -227,6 +270,7 @@ async function logout() {
   color: var(--text-dim);
   font: 600 1rem var(--font-body);
   cursor: pointer;
+  white-space: nowrap;
 }
 .tabs button.active { color: var(--ember-strong); border-bottom-color: var(--ember); }
 .add { margin-bottom: 18px; }
@@ -258,9 +302,10 @@ async function logout() {
   color: var(--text-dim);
 }
 .table tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
-.dragon-cell { display: flex; align-items: center; gap: 12px; }
-.dragon-cell :deep(.dragon-image) { width: 52px; height: 52px; }
+.product-cell { display: flex; align-items: center; gap: 12px; }
+.product-cell :deep(.dragon-image) { width: 52px; height: 52px; }
 .name { font-weight: 700; color: var(--text); }
+.category { color: var(--gold); }
 .nowrap { white-space: nowrap; }
 .out { color: var(--danger); font-weight: 700; }
 .row-actions { text-align: right; white-space: nowrap; }
